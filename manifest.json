@@ -1,0 +1,36 @@
+{
+  "manifest_version": 3,
+  "name": "Steam Card Seller",
+  "short_name": "Card Seller",
+  "version": "1.1.0",
+  "description": "Быстрая продажа карточек Steam: цены ниже минимальных, продажа в один клик, прогресс и подтверждение в приложении Steam.",
+  "minimum_chrome_version": "111",
+  "permissions": ["storage"],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Steam Card Seller",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://steamcommunity.com/*/inventory*"],
+      "js": ["page.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://steamcommunity.com/*/inventory*"],
+      "js": ["core.js", "content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

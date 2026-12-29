@@ -88,6 +88,7 @@
     strategy: 'below',
     delayMode: 'safe',
     confirmBeforeSell: true,
+    backgroundSelling: true,
     settingsOpen: false,
     isCardsPage: false,
     filters: { query: '', filter: 'all' },
@@ -159,10 +160,12 @@
       state.strategy = s.strategy === 'match' ? 'match' : 'below';
       state.delayMode = s.delayMode === 'fast' ? 'fast' : 'safe';
       state.confirmBeforeSell = s.confirmBeforeSell !== false;
+      state.backgroundSelling = s.backgroundSelling !== false;
     } catch (e) {
       state.strategy = 'below';
       state.delayMode = 'safe';
       state.confirmBeforeSell = true;
+      state.backgroundSelling = true;
     }
   }
 
@@ -172,7 +175,8 @@
         [STORAGE_SETTINGS]: {
           strategy: state.strategy,
           delayMode: state.delayMode,
-          confirmBeforeSell: state.confirmBeforeSell
+          confirmBeforeSell: state.confirmBeforeSell,
+          backgroundSelling: state.backgroundSelling
         }
       });
     } catch (e) { /* ignore */ }
@@ -204,6 +208,123 @@
   function updateFabVisibility() {
     if (!els || !els.fab) return;
     els.fab.classList.toggle('hidden', !(state.isCardsPage && !state.modalOpen));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Background selling support: keep working when the tab is hidden/minimized.
+  //   - a Web Worker ticker gives sub-second wakeups in hidden tabs;
+  //   - a very low, sub-audible Web Audio signal keeps the tab "playing audio",
+  //     so Chrome does not apply intensive timer throttling and does not freeze it;
+  //   - the service worker marks the tab non-discardable (Memory Saver).
+  // ---------------------------------------------------------------------------
+
+  let tickWorker = null;
+  let tickBlobUrl = null;
+  const tickListeners = new Set();
+  let keepAliveAudio = null;
+
+  function ensureTickWorker() {
+    if (tickWorker) return true;
+    try {
+      const code =
+        "let t=null;self.onmessage=function(e){var d=e.data||{};if(d.type==='start'){if(t)clearInterval(t);t=setInterval(function(){postMessage(Date.now());},50);}else if(d.type==='stop'){if(t)clearInterval(t);t=null;}};";
+      tickBlobUrl = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+      tickWorker = new Worker(tickBlobUrl);
+      tickWorker.onmessage = () => {
+        for (const fn of Array.from(tickListeners)) {
+          try { fn(); } catch (e) { /* ignore */ }
+        }
+      };
+      tickWorker.onerror = () => {};
+      tickWorker.postMessage({ type: 'start' });
+      return true;
+    } catch (e) {
+      tickWorker = null;
+      return false;
+    }
+  }
+
+  function stopTickWorker() {
+    if (tickWorker) {
+      try { tickWorker.postMessage({ type: 'stop' }); tickWorker.terminate(); } catch (e) { /* ignore */ }
+      tickWorker = null;
+    }
+    if (tickBlobUrl) {
+      try { URL.revokeObjectURL(tickBlobUrl); } catch (e) { /* ignore */ }
+      tickBlobUrl = null;
+    }
+    tickListeners.clear();
+  }
+
+  function waitTickOrTimeout(timeoutMs) {
+    return new Promise((resolve) => {
+      let done = false;
+      let timer = null;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        tickListeners.delete(onTick);
+        if (timer) clearTimeout(timer);
+        resolve();
+      };
+      const onTick = () => finish();
+      tickListeners.add(onTick);
+      timer = setTimeout(finish, timeoutMs);
+    });
+  }
+
+  function startKeepAliveAudio() {
+    if (!state.backgroundSelling) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!keepAliveAudio) {
+        const ctx = new AC();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = 25; // ниже слышимого диапазона
+        gain.gain.value = 0.0015; // хватает детектору звука Chrome, на слух не слышно
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        keepAliveAudio = { ctx, osc, gain };
+      }
+      if (keepAliveAudio.ctx.state === 'suspended') {
+        const p = keepAliveAudio.ctx.resume();
+        if (p && p.catch) p.catch(() => {});
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  function stopKeepAliveAudio() {
+    if (!keepAliveAudio) return;
+    const k = keepAliveAudio;
+    keepAliveAudio = null;
+    try { k.osc.stop(); } catch (e) { /* ignore */ }
+    try { k.osc.disconnect(); k.gain.disconnect(); } catch (e) { /* ignore */ }
+    try { k.ctx.close(); } catch (e) { /* ignore */ }
+  }
+
+  function setTabAutoDiscardable(value) {
+    try {
+      if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.sendMessage) return;
+      const p = chrome.runtime.sendMessage({ type: 'scs-set-auto-discardable', value: !!value });
+      if (p && p.catch) p.catch(() => {});
+    } catch (e) { /* ignore */ }
+  }
+
+  function beginBackgroundSupport() {
+    if (!state.backgroundSelling) return;
+    startKeepAliveAudio();
+    ensureTickWorker();
+    setTabAutoDiscardable(false);
+  }
+
+  function endBackgroundSupport() {
+    stopKeepAliveAudio();
+    stopTickWorker();
+    setTabAutoDiscardable(true);
   }
 
   async function loadPriceCache() {
@@ -503,6 +624,7 @@
     els.strategy.value = state.strategy;
     els.delayMode.value = state.delayMode;
     els.confirmBeforeSell.checked = !!state.confirmBeforeSell;
+    els.backgroundSelling.checked = !!state.backgroundSelling;
   }
 
   async function reloadInventory() {
@@ -746,6 +868,7 @@
     els.strategy.disabled = busy;
     els.delayMode.disabled = busy;
     els.confirmBeforeSell.disabled = busy;
+    els.backgroundSelling.disabled = busy;
     els.refreshInventory.disabled = busy;
     els.refreshPrices.disabled = busy || !state.groups.length || !!state.fatal;
     els.close.disabled = state.selling;
@@ -756,6 +879,7 @@
     if (els.strategy.value !== state.strategy) els.strategy.value = state.strategy;
     if (els.delayMode.value !== state.delayMode) els.delayMode.value = state.delayMode;
     if (els.confirmBeforeSell.checked !== !!state.confirmBeforeSell) els.confirmBeforeSell.checked = !!state.confirmBeforeSell;
+    if (els.backgroundSelling.checked !== !!state.backgroundSelling) els.backgroundSelling.checked = !!state.backgroundSelling;
   }
 
   function renderStatus() {
@@ -816,7 +940,8 @@
         '<div class="sell-progress">' +
           '<div class="line"><b>Продажа:</b> обработано ' + st.done + ' из ' + st.total +
           ' · выставлено ' + st.listed + ' · ждут подтв. ' + st.pending + ' · ошибок ' + st.errors +
-          (state.paused ? ' · <span class="warn-text">ПАУЗА</span>' : '') + '</div>' +
+          (state.paused ? ' · <span class="warn-text">ПАУЗА</span>' : '') +
+          (state.backgroundSelling ? ' · <span class="muted">вкладку можно свернуть</span>' : '') + '</div>' +
           '<div class="progress"><span style="width:' + pct + '%"></span></div>' +
         '</div>';
       els.footerButtons.innerHTML =
@@ -888,15 +1013,21 @@
 
   async function interruptibleDelay(ms) {
     let remaining = ms;
-    while (state.paused || remaining > 0) {
+    let last = Date.now();
+    const useTicker = !!tickWorker;
+    while (remaining > 0 || state.paused) {
       if (state.stopRequested) return false;
       if (state.paused) {
-        await sleep(200);
+        await sleep(150);
+        last = Date.now(); // время паузы не учитывается
         continue;
       }
-      const step = Math.min(120, remaining);
-      await sleep(step);
-      remaining -= step;
+      if (useTicker) await waitTickOrTimeout(250);
+      else await sleep(Math.min(120, remaining));
+      const now = Date.now();
+      const delta = now - last; // реально прошедшее время (в т.ч. если таймер сработал позже)
+      last = now;
+      remaining -= delta;
     }
     return !state.stopRequested;
   }
@@ -947,6 +1078,7 @@
       errors: 0
     };
     state.logOpen = true;
+    beginBackgroundSupport();
 
     const [delayMin, delayMax] = getSellDelayBounds();
     renderAll();
@@ -955,7 +1087,8 @@
       'Старт продажи: ' + tasks.length + ' вид(ов), ' + state.stats.total + ' лот(ов), стратегия «' +
       (state.strategy === 'match' ? 'по минимальной цене' : 'ниже минимальной на ' + fmt(state.wallet.increment)) +
       '», задержка ' + (delayMin / 1000) + '–' + (delayMax / 1000) + ' с' +
-      (state.confirmBeforeSell ? '' : ', без подтверждения')
+      (state.confirmBeforeSell ? '' : ', без подтверждения') +
+      (state.backgroundSelling ? ', фоновая продажа: вкл (вкладку можно свернуть)' : '')
     );
 
     const delayBetween = () => delayMin + Math.floor(Math.random() * (delayMax - delayMin + 1));
@@ -1122,6 +1255,7 @@
     } catch (e) {
       log('err', 'Непредвиденная ошибка продажи: ' + errorMessage(e));
     } finally {
+      endBackgroundSupport();
       for (const gs of state.groupStatus.values()) gs.active = false;
       const st = state.stats;
       const stopped = state.stopRequested;
@@ -1203,6 +1337,13 @@
       if (state.selling || state.loading || state.loadingPrices) return;
       state.confirmBeforeSell = !!els.confirmBeforeSell.checked;
       if (!state.confirmBeforeSell) state.confirmPending = false;
+      saveSettings();
+      renderFooter();
+    });
+
+    els.backgroundSelling.addEventListener('change', () => {
+      if (state.selling || state.loading || state.loadingPrices) return;
+      state.backgroundSelling = !!els.backgroundSelling.checked;
       saveSettings();
       renderFooter();
     });
@@ -1535,7 +1676,7 @@
     <div class="scs-overlay hidden" data-role="overlay">
       <div class="scs-modal" role="dialog" aria-modal="true" aria-label="Быстрая продажа карточек Steam">
         <header class="scs-header">
-          <div class="scs-title"><span class="logo">♠</span> Быстрая продажа карточек Steam <span class="ver">v1.1</span></div>
+          <div class="scs-title"><span class="logo">♠</span> Быстрая продажа карточек Steam <span class="ver">v1.2</span></div>
           <div class="scs-header-right">
             <span class="scs-chip" data-role="walletChip">Steam</span>
             <button type="button" class="scs-x" data-role="close" title="Закрыть">×</button>
@@ -1562,6 +1703,7 @@
             </select>
           </label>
           <label class="scs-check"><input type="checkbox" data-role="confirmBeforeSell"> Спрашивать подтверждение перед продажей</label>
+          <label class="scs-check" title="Не даёт Chrome усыплять таймеры и замораживать вкладку, пока идёт продажа (тихий звук). Если выключить, продажа при свёрнутом окне может замедляться."><input type="checkbox" data-role="backgroundSelling"> Фоновая продажа (вкладку можно свернуть)</label>
           <span class="scs-settings-hint">Настройки сохраняются автоматически</span>
         </div>
         <div class="scs-status" data-role="status">Подключение к Steam…</div>
@@ -1621,6 +1763,7 @@
       settingsPanel: q('settingsPanel'),
       delayMode: q('delayMode'),
       confirmBeforeSell: q('confirmBeforeSell'),
+      backgroundSelling: q('backgroundSelling'),
       status: q('status'),
       tbody: q('tbody'),
       empty: q('empty'),

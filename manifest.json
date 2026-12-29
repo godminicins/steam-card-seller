@@ -2,10 +2,13 @@
   "manifest_version": 3,
   "name": "Steam Card Seller",
   "short_name": "Card Seller",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Быстрая продажа карточек Steam: цены ниже минимальных, продажа в один клик, прогресс и подтверждение в приложении Steam.",
   "minimum_chrome_version": "111",
   "permissions": ["storage"],
+  "background": {
+    "service_worker": "background.js"
+  },
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",

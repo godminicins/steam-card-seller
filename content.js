@@ -172,13 +172,18 @@
 
   async function saveSettings() {
     try {
+      let prev = {};
+      try {
+        const res = await chrome.storage.local.get(STORAGE_SETTINGS);
+        prev = (res && res[STORAGE_SETTINGS]) || {};
+      } catch (e) { /* ignore */ }
       await chrome.storage.local.set({
-        [STORAGE_SETTINGS]: {
+        [STORAGE_SETTINGS]: Object.assign({}, prev, {
           strategy: state.strategy,
           delayMode: state.delayMode,
           confirmBeforeSell: state.confirmBeforeSell,
           backgroundSelling: state.backgroundSelling
-        }
+        })
       });
     } catch (e) { /* ignore */ }
   }
@@ -1689,7 +1694,7 @@
     <div class="scs-overlay hidden" data-role="overlay">
       <div class="scs-modal" role="dialog" aria-modal="true" aria-label="Быстрая продажа карточек Steam">
         <header class="scs-header">
-          <div class="scs-title"><span class="logo">♠</span> Быстрая продажа карточек Steam <span class="ver">v1.2.1</span></div>
+          <div class="scs-title"><span class="logo">♠</span> Быстрая продажа карточек Steam <span class="ver">v1.3</span></div>
           <div class="scs-header-right">
             <span class="scs-chip" data-role="walletChip">Steam</span>
             <button type="button" class="scs-x" data-role="close" title="Закрыть">×</button>

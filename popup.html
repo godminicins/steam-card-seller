@@ -24,6 +24,11 @@
       text-shadow: 1px 1px 0 rgba(0, 0, 0, .25);
     }
     button:hover { filter: brightness(1.08); }
+    button + button { margin-top: 8px; }
+    button.secondary {
+      background: linear-gradient(to bottom, #3d5e7c, #2a465f);
+      border-color: #1a2f42; text-shadow: none;
+    }
     .hint {
       margin: 10px 0 0; padding-top: 9px; border-top: 1px solid #2a475e;
       color: #7d95a9; font-size: 11.5px; line-height: 1.4;
@@ -35,7 +40,9 @@
     <div class="head"><span class="logo">♠</span><span class="ttl">Steam Card Seller</span></div>
     <p>Открой инвентарь карточек Steam — на странице карточек в правом нижнем углу появится кнопка <b>«Продать карточки»</b>. На других вкладках инвентаря (например, CS2) кнопки нет.</p>
     <button id="openInventory" type="button">Открыть инвентарь карточек</button>
-    <p class="hint">Окно можно свернуть — продажа продолжится (настройка «Фоновая продажа»). Остальные настройки (цена, задержка, подтверждение) — в панели «Продать карточки» → <b>⚙ Настройки</b>. Лоты, требующие мобильного подтверждения, подтверждаются в приложении Steam. Пароль и Steam Guard расширению не нужны.</p>
+    <p style="margin-top:10px">А на странице рынка Steam появится кнопка <b>«Снять с продажи»</b> — массовое снятие активных лотов с фильтрами по цене, типу и названию.</p>
+    <button id="openListings" class="secondary" type="button">Открыть мои лоты на рынке</button>
+    <p class="hint">Окно можно свернуть — продажа и снятие лотов продолжатся (настройка «Фоновая продажа»). Остальные настройки — в панели → <b>⚙ Настройки</b>. Лоты, требующие мобильного подтверждения, подтверждаются в приложении Steam. Пароль и Steam Guard расширению не нужны.</p>
   </div>
   <script src="popup.js"></script>
 </body>

@@ -363,6 +363,107 @@
     return { groups: Array.from(groups.values()), skipped };
   }
 
+  // ---- Steam Community Market "my listings" ----------------------------------
+
+  // ECurrencyCode by Steam currency id (new market returns currencyid = 2000 + ECurrencyCode).
+  const CURRENCY_ISO = {
+    1: 'USD', 2: 'GBP', 3: 'EUR', 4: 'CHF', 5: 'RUB', 6: 'PLN', 7: 'BRL', 8: 'JPY',
+    9: 'NOK', 10: 'IDR', 11: 'MYR', 12: 'PHP', 13: 'SGD', 14: 'THB', 15: 'VND',
+    16: 'KRW', 17: 'TRY', 18: 'UAH', 19: 'MXN', 20: 'CAD', 21: 'AUD', 22: 'NZD',
+    23: 'CNY', 24: 'INR', 25: 'CLP', 26: 'PEN', 27: 'COP', 28: 'ZAR', 29: 'HKD',
+    30: 'TWD', 31: 'SAR', 32: 'AED', 33: 'SEK', 34: 'ARS', 35: 'ILS', 36: 'BYN',
+    37: 'KZT', 38: 'KWD', 39: 'QAR', 40: 'CRC', 41: 'UYU', 42: 'RON', 43: 'BGN',
+    44: 'ISK', 45: 'HRK', 46: 'HUF', 47: 'CZK', 48: 'DKK'
+  };
+
+  function marketCurrencyCode(currencyId) {
+    const id = parseInt(currencyId, 10);
+    return Number.isFinite(id) ? id - 2000 : null;
+  }
+
+  function currencyIso(code) {
+    return CURRENCY_ISO[code] || null;
+  }
+
+  /** Format a market listing price (stored in 1/100 currency units) for the UI. */
+  function formatMarketPrice(cents, currencyCode) {
+    const n = Number(cents);
+    if (!Number.isFinite(n)) return '—';
+    const iso = currencyIso(currencyCode);
+    const value = n / 100;
+    if (iso) {
+      try {
+        return new Intl.NumberFormat('ru-RU', {
+          style: 'currency',
+          currency: iso,
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2
+        }).format(value);
+      } catch (e) { /* fall through */ }
+    }
+    return value.toFixed(2).replace('.', ',') + ' ' + (iso || (currencyCode != null ? 'C' + currencyCode : ''));
+  }
+
+  /** Parse a price typed by the user ("0,05", "0.05", "1") into 1/100 currency units. */
+  function parseUserPriceToCents(text) {
+    const s = String(text == null ? '' : text)
+      .trim()
+      .replace(/[\s\u00A0\u202F]/g, '')
+      .replace(',', '.');
+    if (!s) return null;
+    if (!/^\d+(?:\.\d{1,2})?$/.test(s)) return null;
+    const n = parseFloat(s);
+    return Number.isFinite(n) ? Math.round(n * 100) : null;
+  }
+
+  /**
+   * Normalize one item from POST/GET /market/actions QueryMyListings
+   * ({ listing, description }) into a flat listing object for the UI.
+   */
+  function normalizeMarketListing(item) {
+    if (!item || typeof item !== 'object') return null;
+    const l = item.listing || {};
+    const d = item.description || {};
+    if (l.listingid == null) return null;
+
+    const pickInt = function () {
+      for (let i = 0; i < arguments.length; i++) {
+        const v = arguments[i];
+        if (v != null && v !== '') {
+          const n = parseInt(v, 10);
+          if (Number.isFinite(n)) return n;
+        }
+      }
+      return 0;
+    };
+
+    const sellerCents = pickInt(l.original_price_per_unit, l.converted_price_per_unit, l.price, l.converted_price, l.original_price);
+    const steamFee = pickInt(l.steam_fee_per_unit, l.converted_steam_fee_per_unit, l.steam_fee, l.converted_steam_fee);
+    const pubFee = pickInt(l.publisher_fee_per_unit, l.converted_publisher_fee_per_unit, l.publisher_fee, l.converted_publisher_fee);
+    const currencyId = l.currencyid != null ? l.currencyid : l.converted_currencyid;
+    const tags = Array.isArray(d.tags) ? d.tags : [];
+    const gameTag = tags.find(function (t) { return t && t.category === 'Game'; });
+    const appid = d.appid != null ? Number(d.appid) : (l.asset && l.asset.appid != null ? Number(l.asset.appid) : null);
+
+    return {
+      id: String(l.listingid),
+      appid,
+      name: d.market_name || d.name || d.market_hash_name || 'Без названия',
+      marketHashName: d.market_hash_name || d.market_name || '',
+      type: d.type || (gameTag ? gameTag.localized_tag_name || '' : ''),
+      game: gameTag ? gameTag.localized_tag_name || '' : '',
+      icon: d.icon_url ? 'https://community.fastly.steamstatic.com/economy/image/' + d.icon_url + '/64fx32f' : '',
+      sellerCents,
+      steamFee,
+      pubFee,
+      buyerCents: sellerCents + steamFee + pubFee,
+      currencyId: currencyId != null ? String(currencyId) : '',
+      currencyCode: marketCurrencyCode(currencyId),
+      timeCreated: pickInt(l.time_created),
+      quantity: Math.max(1, pickInt(l.asset && l.asset.amount, l.amount, 1) || 1)
+    };
+  }
+
   const SCS = {
     normalizeWallet,
     defaultFees,
@@ -372,7 +473,12 @@
     computeTotal,
     sellerBaseFromTotal,
     calcPricing,
-    groupInventory
+    groupInventory,
+    marketCurrencyCode,
+    currencyIso,
+    formatMarketPrice,
+    parseUserPriceToCents,
+    normalizeMarketListing
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = SCS;

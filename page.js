@@ -168,6 +168,67 @@
         return { ok: r.ok, status: r.status, data: parseJsonSafe(text), text: text.slice(0, 500) };
       }
 
+      case 'marketListings': {
+        // New Steam Community Market query action: GET /market/actions?q=QueryMyListings&qp=[...]
+        const category = payload.category || 'active';
+        const start = Number(payload.start) || 0;
+        const count = Number(payload.count) || 50;
+        const qp = encodeURIComponent(JSON.stringify([start, count, { category, bGetAllData: true }]));
+        const r = await fetch('/market/actions?q=QueryMyListings&qp=' + qp, {
+          headers: { 'x-valve-request-type': 'queryAction' },
+          credentials: 'include',
+          redirect: 'manual'
+        });
+        if (r.type === 'opaqueredirect') return { ok: false, status: 0, login: true, data: null };
+        const text = await r.text();
+        let j = null;
+        try { j = JSON.parse(text); } catch (e) { /* not JSON */ }
+        let data = null;
+        if (j && typeof j === 'object') {
+          if ('data' in j) data = j.data;
+          else if (typeof j.success === 'number') data = { eResult: j.success, message: j.message || null, rgItems: [], cTotal: 0 };
+          else data = j;
+        }
+        return { ok: r.ok, status: r.status, login: false, data: data || null, text: data ? null : text.slice(0, 300) };
+      }
+
+      case 'cancelMarketListing': {
+        // New Steam Community Market mutation action: POST /market/actions { m: 'CancelSellListing', mp: [listingid] }
+        const listingId = payload.listingid != null ? String(payload.listingid) : '';
+        if (!listingId) throw new Error('Не указан id лота');
+        const r = await fetch('/market/actions', {
+          method: 'POST',
+          credentials: 'include',
+          redirect: 'manual',
+          headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            'x-valve-request-type': 'mutationAction'
+          },
+          body: JSON.stringify({ m: 'CancelSellListing', mp: [listingId] })
+        });
+        if (r.type === 'opaqueredirect') return { ok: false, status: 0, login: true, data: null };
+        const text = await r.text();
+        let j = null;
+        try { j = JSON.parse(text); } catch (e) { /* not JSON */ }
+        let data = null;
+        let message = null;
+        if (j && typeof j === 'object') {
+          if ('data' in j) data = j.data;
+          else if (typeof j.success === 'number') {
+            data = j.success;
+            message = j.message || null;
+          }
+        }
+        return {
+          ok: r.ok,
+          status: r.status,
+          login: false,
+          data,
+          message,
+          text: j ? null : text.slice(0, 300)
+        };
+      }
+
       default:
         throw new Error('Неизвестное действие: ' + type);
     }

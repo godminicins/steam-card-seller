@@ -1694,7 +1694,7 @@
     <div class="scs-overlay hidden" data-role="overlay">
       <div class="scs-modal" role="dialog" aria-modal="true" aria-label="Быстрая продажа карточек Steam">
         <header class="scs-header">
-          <div class="scs-title"><span class="logo">♠</span> Быстрая продажа карточек Steam <span class="ver">v1.3</span></div>
+          <div class="scs-title"><span class="logo">♠</span> Быстрая продажа карточек Steam <span class="ver">v1.3.1</span></div>
           <div class="scs-header-right">
             <span class="scs-chip" data-role="walletChip">Steam</span>
             <button type="button" class="scs-x" data-role="close" title="Закрыть">×</button>

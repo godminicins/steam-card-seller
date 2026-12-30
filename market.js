@@ -462,7 +462,8 @@
 
   async function refreshFab() {
     try {
-      const res = await callPage('marketListings', { start: 0, count: 1, category: 'active' }, 15000);
+      // Steam rejects small counts (< 15) for QueryMyListings with eResult 8, so ask for 50.
+      const res = await callPage('marketListings', { start: 0, count: 50, category: 'active' }, 15000);
       if (!res || res.login) {
         state.activeCount = 0;
         updateFab();
@@ -1290,7 +1291,7 @@
     <div class="scl-overlay hidden" data-role="overlay">
       <div class="scl-modal" role="dialog" aria-modal="true" aria-label="Снять лоты с продажи">
         <header class="scl-header">
-          <div class="scl-title"><span class="logo">♠</span> Снять лоты с продажи <span class="ver">v1.3</span></div>
+          <div class="scl-title"><span class="logo">♠</span> Снять лоты с продажи <span class="ver">v1.3.1</span></div>
           <div class="scl-header-right">
             <span class="scl-chip" data-role="chip">Активных: —</span>
             <button type="button" class="scl-x" data-role="close" title="Закрыть">×</button>

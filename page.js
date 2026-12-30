@@ -112,7 +112,16 @@
             else if (m[1] === '753') contextid = '6';
           }
         }
-        return { appid, contextid, hash: location.hash, path: location.pathname };
+        let steamId = null;
+        try {
+          if (window.UserYou && window.UserYou.strSteamId) steamId = String(window.UserYou.strSteamId);
+          else if (window.g_ActiveInventory && window.g_ActiveInventory.m_steamid) steamId = String(window.g_ActiveInventory.m_steamid);
+        } catch (e) { /* ignore */ }
+        if (!steamId) {
+          const pm = location.pathname.match(/\/profiles\/(\d{17})/);
+          if (pm) steamId = pm[1];
+        }
+        return { appid, contextid, steamId, hash: location.hash, path: location.pathname };
       }
 
       case 'priceOverview': {

@@ -23,6 +23,7 @@
   const RATE_LIMIT_COOLDOWN_MS = 20000;
   const STORAGE_PRICES = 'scs_prices_v1';
   const STORAGE_SETTINGS = 'scs_settings_v1';
+  const STORAGE_LAST_STEAMID = 'scs_last_steamid_v1';
 
   const CONTENT_SOURCE = 'scs-content';
   const PAGE_SOURCE = 'scs-page';
@@ -190,9 +191,21 @@
   // Active inventory context: show the button only on Steam trading cards (753/6)
   // ---------------------------------------------------------------------------
 
+  let lastSavedSteamId = null;
+
+  function rememberSteamId(steamId) {
+    const sid = String(steamId || '');
+    if (!/^\d{17}$/.test(sid) || sid === lastSavedSteamId) return;
+    lastSavedSteamId = sid;
+    try {
+      chrome.storage.local.set({ [STORAGE_LAST_STEAMID]: sid });
+    } catch (e) { /* ignore */ }
+  }
+
   async function checkActiveContext() {
     try {
       const ctx = await callPage('activeContext', {}, 5000);
+      if (ctx && ctx.steamId) rememberSteamId(ctx.steamId);
       const isCards = !!(ctx && Number(ctx.appid) === 753 && String(ctx.contextid) === '6');
       applyActiveContext(isCards);
     } catch (e) { /* bridge not ready yet — try again on the next tick */ }
@@ -1676,7 +1689,7 @@
     <div class="scs-overlay hidden" data-role="overlay">
       <div class="scs-modal" role="dialog" aria-modal="true" aria-label="Быстрая продажа карточек Steam">
         <header class="scs-header">
-          <div class="scs-title"><span class="logo">♠</span> Быстрая продажа карточек Steam <span class="ver">v1.2</span></div>
+          <div class="scs-title"><span class="logo">♠</span> Быстрая продажа карточек Steam <span class="ver">v1.2.1</span></div>
           <div class="scs-header-right">
             <span class="scs-chip" data-role="walletChip">Steam</span>
             <button type="button" class="scs-x" data-role="close" title="Закрыть">×</button>
